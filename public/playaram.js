@@ -1,6 +1,6 @@
 "use strict";
 
-const state = { data: null, rawData: null, sourceFile: null, champions: [], dictionary: { version: null, items: {}, augments: {}, augmentEnglish: {} }, version: null, map: "mayhem", role: "all", query: "", filters: { minGames: "", minWinRate: "", from: "", to: "" }, expanded: null, tab: "champions", sort: "games", direction: "desc", itemSort: "games", itemDirection: "desc", augmentSort: "games", augmentDirection: "desc", opponentSort: "games", opponentDirection: "desc", teammateSort: "games", teammateDirection: "desc" };
+const state = { data: null, rawData: null, sourceFile: null, champions: [], dictionary: { version: null, items: {}, augments: {}, augmentEnglish: {} }, version: null, map: "mayhem", role: "all", query: "", filters: { minGames: "", minWinRate: "", from: "", to: "" }, expanded: null, tab: "champions", sort: "games", direction: "desc", matchSort: "playedAt", matchDirection: "desc", itemSort: "games", itemDirection: "desc", augmentSort: "games", augmentDirection: "desc", opponentSort: "games", opponentDirection: "desc", teammateSort: "games", teammateDirection: "desc" };
 const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const percent = (value) => `${Number(value || 0).toFixed(1)}%`;
@@ -37,10 +37,45 @@ function sortedChampionRows() {
   const value = (row) => state.sort === "rank" ? first.get(row.champion) : state.sort === "champion" ? displayChampion(row.champion) : state.sort === "kdaRatio" ? kdaRatio(row) ?? -Infinity : row[state.sort] ?? -Infinity;
   return rows.sort((a, b) => { const av = value(a), bv = value(b); const result = typeof av === "string" ? av.localeCompare(bv, "ja") : av - bv; return (result || a.lastOrder - b.lastOrder) * (state.direction === "asc" ? 1 : -1); });
 }
+const matchKda = (match) => match.detailed ? `${match.kills} / ${match.deaths} / ${match.assists}` : "—";
+const matchBuild = (match) => `<span class="build-icons">${(match.items || []).map((item) => itemIcon(item, "tiny")).join("")}</span>`;
 function renderExpanded(row) {
   const matches = (state.data.matches || []).filter((match) => match.champion === row.champion);
-  const content = matches.length ? matches.map((match) => `<a class="playaram-match-line ${match.victory ? "victory" : "defeat"}" href="${matchHref(match.gameId)}" target="_blank"><span class="result">${match.victory ? "WIN" : "LOSS"}</span><strong>${escapeHtml(matchTime(match.playedAt))}</strong><span>${escapeHtml(match.durationText || "—")}</span><span>${match.detailed ? `${match.kills} / ${match.deaths} / ${match.assists}` : "KDA —"}</span><span class="damage-cell">${match.damageDealt == null ? "—" : `${number(match.damageDealt)} dmg`}<span class="build-icons">${(match.items || []).map((item) => itemIcon(item, "tiny")).join("")}</span></span><span class="match-link">Overview →</span></a>`).join("") : `<div class="expand-loading">このキャラの試合がありません。</div>`;
+  const content = matches.length ? matches.map((match) => `<a class="playaram-match-line ${match.victory ? "victory" : "defeat"}" href="${matchHref(match.gameId)}" target="_blank"><span class="result">${match.victory ? "WIN" : "LOSS"}</span><strong>${escapeHtml(matchTime(match.playedAt))}</strong><span>${escapeHtml(match.durationText || "—")}</span><span>${match.detailed ? matchKda(match) : "KDA —"}</span><span class="damage-cell">${match.damageDealt == null ? "—" : `${number(match.damageDealt)} dmg`}${matchBuild(match)}</span><span class="match-link">Overview →</span></a>`).join("") : `<div class="expand-loading">このキャラの試合がありません。</div>`;
   return `<tr class="playaram-expand-row"><td colspan="17"><div class="playaram-expand-shell"><div class="playaram-expand-heading"><span>${escapeHtml(displayChampion(row.champion))} の試合一覧</span><small>${matches.length}試合</small></div>${content}</div></td></tr>`;
+}
+function renderMatches() {
+  const matches = state.data?.matches || [];
+  const championNames = new Map([...new Set(matches.map((match) => match.champion))].map((name) => [name, displayChampion(name)]));
+  const order = state.matchDirection === "asc" ? 1 : -1;
+  const value = (match) => {
+    switch (state.matchSort) {
+      case "playedAt": return Date.parse(match.playedAt);
+      case "champion": return championNames.get(match.champion);
+      case "victory": return Number(match.victory);
+      case "kda": return match.detailed ? match.kdaRatio : null;
+      case "items": return (match.items || []).map((item) => itemInfo(item).ja || item).join(" / ") || null;
+      default: return match[state.matchSort];
+    }
+  };
+  const missing = (v) => v == null || (typeof v === "number" && !Number.isFinite(v));
+  const rows = matches.map((match) => ({ match, key: value(match) })).sort((a, b) => {
+    const am = missing(a.key), bm = missing(b.key);
+    if (am !== bm) return am ? 1 : -1;
+    const difference = am ? 0 : typeof a.key === "string" ? a.key.localeCompare(b.key, "ja") : a.key - b.key;
+    return difference * order || Date.parse(b.match.playedAt) - Date.parse(a.match.playedAt) || a.match.order - b.match.order;
+  });
+  for (const button of $("matchesTab").querySelectorAll("[data-match-sort]")) {
+    const header = button.closest("th");
+    if (button.dataset.matchSort === state.matchSort) header.setAttribute("aria-sort", order === 1 ? "ascending" : "descending");
+    else header.removeAttribute("aria-sort");
+  }
+  $("playaramMatchCount").textContent = `${number(matches.length)}試合`;
+  const icons = new Map();
+  $("playaramMatchRows").innerHTML = rows.map(({ match }) => {
+    if (!icons.has(match.champion)) icons.set(match.champion, championIcon(match.champion, "small"));
+    return `<tr><td>${escapeHtml(matchTime(match.playedAt))}</td><td><div class="playaram-champion-cell">${icons.get(match.champion)}<strong>${escapeHtml(championNames.get(match.champion))}</strong></div></td><td><strong class="${match.victory ? "wins" : "losses"}">${match.victory ? "WIN" : "LOSS"}</strong></td><td>${escapeHtml(match.durationText || "—")}</td><td>${matchKda(match)}</td><td>${number(match.damageDealt)}</td><td>${match.items?.length ? matchBuild(match) : "—"}</td><td><a class="match-link" href="${matchHref(match.gameId)}" target="_blank">Overview →</a></td></tr>`;
+  }).join("") || '<tr><td colspan="8" class="empty">該当する試合がありません。</td></tr>';
 }
 function renderChampions() {
   const rows = sortedChampionRows();
@@ -73,7 +108,7 @@ function renderClassRadar() {
   $("classRadar").innerHTML = PlayaramRadar.svg(stats);
   $("classRadarStatus").textContent = !stats.total ? "対象の試合がありません。" : stats.unknown ? `分類表に未掲載の${stats.unknown}試合は各軸に加算していません。` : "";
 }
-async function load() { if (!state.rawData) return; state.data = PlayaramCore.buildStatsFromData(state.rawData, { map: state.map, role: state.role, ...state.filters }, { champions: Object.fromEntries(state.champions.map((champion) => [champion.id, champion])) }); state.expanded = null; $("emptyState").classList.add("hidden"); $("dataContent").classList.remove("hidden"); $("compactSummary").classList.remove("hidden"); renderSummary(); renderChampions(); renderItems(); renderAugments(); renderOpponents(); renderUnused(); renderTeammates(); renderRecent(); renderChart(); renderClassRadar(); notice(""); }
+async function load() { if (!state.rawData) return; state.data = PlayaramCore.buildStatsFromData(state.rawData, { map: state.map, role: state.role, ...state.filters }, { champions: Object.fromEntries(state.champions.map((champion) => [champion.id, champion])) }); state.expanded = null; $("emptyState").classList.add("hidden"); $("dataContent").classList.remove("hidden"); $("compactSummary").classList.remove("hidden"); renderSummary(); renderChampions(); if (state.tab === "matches") renderMatches(); renderItems(); renderAugments(); renderOpponents(); renderUnused(); renderTeammates(); renderRecent(); renderChart(); renderClassRadar(); notice(""); }
 async function uploadJson(file) {
   if (!file) return;
   const generation = ++uploadGeneration;
@@ -111,7 +146,15 @@ $("jsonUpload").addEventListener("change", async (event) => { try { await upload
 $("filterForm").addEventListener("submit", async (event) => { event.preventDefault(); collectFilters(); try { await load(); } catch (error) { notice(error.message); } });
 $("resetFilters").addEventListener("click", async () => { ["minGames", "minWinRate", "fromDate", "toDate"].forEach((id) => { $(id).value = ""; }); state.role = "all"; $("roleFilter").value = "all"; collectFilters(); try { await load(); } catch (error) { notice(error.message); } });
 $("playaramSearch").addEventListener("input", (event) => { state.query = event.target.value; renderChampions(); });
-document.querySelector(".playaram-table thead").addEventListener("click", (event) => { const h = event.target.closest("th[data-sort]"); if (!h) return; state.direction = state.sort === h.dataset.sort && state.direction === "desc" ? "asc" : "desc"; state.sort = h.dataset.sort; renderChampions(); });
+$("championTab").querySelector("thead").addEventListener("click", (event) => { const h = event.target.closest("th[data-sort]"); if (!h) return; state.direction = state.sort === h.dataset.sort && state.direction === "desc" ? "asc" : "desc"; state.sort = h.dataset.sort; renderChampions(); });
+$("matchesTab").querySelector("thead").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-match-sort]");
+  if (!button) return;
+  const key = button.dataset.matchSort;
+  state.matchDirection = state.matchSort === key ? (state.matchDirection === "desc" ? "asc" : "desc") : (["champion", "items"].includes(key) ? "asc" : "desc");
+  state.matchSort = key;
+  renderMatches();
+});
 $("playaramItemRows").closest("table").querySelector("thead").addEventListener("click", (event) => { const h = event.target.closest("th[data-item-sort]"); if (!h) return; state.itemDirection = state.itemSort === h.dataset.itemSort && state.itemDirection === "desc" ? "asc" : "desc"; state.itemSort = h.dataset.itemSort; renderItems(); });
 $("playaramAugmentRows").closest("table").querySelector("thead").addEventListener("click", (event) => { const h = event.target.closest("th[data-augment-sort]"); if (!h) return; state.augmentDirection = state.augmentSort === h.dataset.augmentSort && state.augmentDirection === "desc" ? "asc" : "desc"; state.augmentSort = h.dataset.augmentSort; renderAugments(); });
 $("playaramOpponentRows").closest("table").querySelector("thead").addEventListener("click", (event) => { const h = event.target.closest("th[data-opponent-sort]"); if (!h) return; state.opponentDirection = state.opponentSort === h.dataset.opponentSort && state.opponentDirection === "desc" ? "asc" : "desc"; state.opponentSort = h.dataset.opponentSort; renderOpponents(); });
@@ -119,7 +162,7 @@ $("playaramTeammates").closest("table").querySelector("thead").addEventListener(
 $("playaramChampionRows").addEventListener("click", (event) => { if (event.target.closest("a")) return; const row = event.target.closest("tr.playaram-champion-row"); if (!row) return; state.expanded = state.expanded === row.dataset.champion ? null : row.dataset.champion; renderChampions(); });
 $("playaramChampionRows").addEventListener("keydown", (event) => { if (event.key !== "Enter" && event.key !== " ") return; const row = event.target.closest("tr.playaram-champion-row"); if (!row) return; event.preventDefault(); state.expanded = state.expanded === row.dataset.champion ? null : row.dataset.champion; renderChampions(); });
 document.addEventListener("click", (event) => { const link = event.target.closest('a[href*="playaram-match.html"]'); if (!link || !state.rawData) return; event.preventDefault(); openUploadedMatch(link).catch((error) => notice(error.message)); });
-document.querySelectorAll(".tab-button").forEach((button) => button.addEventListener("click", () => { state.tab = button.dataset.tab; document.querySelectorAll(".tab-button").forEach((b) => { const active = b === button; b.classList.toggle("active", active); b.setAttribute("aria-selected", String(active)); }); for (const [tab, panel] of Object.entries({ champions: "championTab", items: "itemTab", augments: "augmentTab", opponents: "opponentTab" })) { $(panel).hidden = state.tab !== tab; $(panel).classList.toggle("active", state.tab === tab); } }));
+document.querySelectorAll(".tab-button").forEach((button) => button.addEventListener("click", () => { state.tab = button.dataset.tab; document.querySelectorAll(".tab-button").forEach((b) => { const active = b === button; b.classList.toggle("active", active); b.setAttribute("aria-selected", String(active)); }); for (const [tab, panel] of Object.entries({ champions: "championTab", matches: "matchesTab", items: "itemTab", augments: "augmentTab", opponents: "opponentTab" })) { $(panel).hidden = state.tab !== tab; $(panel).classList.toggle("active", state.tab === tab); } $("playaramSearch").hidden = state.tab === "matches"; if (state.tab === "matches" && state.data) renderMatches(); }));
 window.addEventListener("resize", () => { if (state.data) renderChart(); });
 let uploadGeneration = 0;
 document.addEventListener("dragover", (event) => {
