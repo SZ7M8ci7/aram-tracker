@@ -172,7 +172,7 @@
 
 /* Full match history stays independently scrollable on narrow screens. */
 .matches-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 12px 20px; color: var(--muted); font-size: 12px; }
-.playaram-table.matches-table { min-width: 850px; }
+.playaram-table.matches-table { min-width: 1170px; }
 .matches-table th:has([data-match-sort]) { padding: 0; }
 .matches-table th button { width: 100%; padding: 11px 12px; border: 0; color: inherit; background: transparent; font: inherit; text-align: inherit; cursor: pointer; }
 .matches-table th button::after { content: " ↕" / ""; opacity: .35; }
