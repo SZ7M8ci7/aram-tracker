@@ -44,6 +44,19 @@ function renderExpanded(row) {
   const content = matches.length ? matches.map((match) => `<a class="playaram-match-line ${match.victory ? "victory" : "defeat"}" href="${matchHref(match.gameId)}" target="_blank"><span class="result">${match.victory ? "WIN" : "LOSS"}</span><strong>${escapeHtml(matchTime(match.playedAt))}</strong><span>${escapeHtml(match.durationText || "—")}</span><span>${match.detailed ? matchKda(match) : "KDA —"}</span><span class="damage-cell">${match.damageDealt == null ? "—" : `${number(match.damageDealt)} dmg`}${matchBuild(match)}</span><span class="match-link">Overview →</span></a>`).join("") : `<div class="expand-loading">このキャラの試合がありません。</div>`;
   return `<tr class="playaram-expand-row"><td colspan="17"><div class="playaram-expand-shell"><div class="playaram-expand-heading"><span>${escapeHtml(displayChampion(row.champion))} の試合一覧</span><small>${matches.length}試合</small></div>${content}</div></td></tr>`;
 }
+const matchStat = (match, key) => {
+  switch (key) {
+    case "kills": case "deaths": case "assists": case "kdaRatio":
+      return match.detailed ? match[key] : null;
+    case "dpm": case "gpm": {
+      const total = key === "dpm" ? match.damageDealt : match.gold;
+      return Number.isFinite(total) && Number.isFinite(match.durationSeconds) && match.durationSeconds > 0
+        ? total * 60 / match.durationSeconds : null;
+    }
+    default: return match[key];
+  }
+};
+
 function renderMatches() {
   const matches = state.data?.matches || [];
   const championNames = new Map([...new Set(matches.map((match) => match.champion))].map((name) => [name, displayChampion(name)]));
@@ -53,9 +66,8 @@ function renderMatches() {
       case "playedAt": return Date.parse(match.playedAt);
       case "champion": return championNames.get(match.champion);
       case "victory": return Number(match.victory);
-      case "kda": return match.detailed ? match.kdaRatio : null;
       case "items": return (match.items || []).map((item) => itemInfo(item).ja || item).join(" / ") || null;
-      default: return match[state.matchSort];
+      default: return matchStat(match, state.matchSort);
     }
   };
   const missing = (v) => v == null || (typeof v === "number" && !Number.isFinite(v));
@@ -74,8 +86,9 @@ function renderMatches() {
   const icons = new Map();
   $("playaramMatchRows").innerHTML = rows.map(({ match }) => {
     if (!icons.has(match.champion)) icons.set(match.champion, championIcon(match.champion, "small"));
-    return `<tr><td>${escapeHtml(matchTime(match.playedAt))}</td><td><div class="playaram-champion-cell">${icons.get(match.champion)}<strong>${escapeHtml(championNames.get(match.champion))}</strong></div></td><td><strong class="${match.victory ? "wins" : "losses"}">${match.victory ? "WIN" : "LOSS"}</strong></td><td>${escapeHtml(match.durationText || "—")}</td><td>${matchKda(match)}</td><td>${number(match.damageDealt)}</td><td>${match.items?.length ? matchBuild(match) : "—"}</td><td><a class="match-link" href="${matchHref(match.gameId)}" target="_blank">Overview →</a></td></tr>`;
-  }).join("") || '<tr><td colspan="8" class="empty">該当する試合がありません。</td></tr>';
+    return `<tr><td>${escapeHtml(matchTime(match.playedAt))}</td><td><div class="playaram-champion-cell">${icons.get(match.champion)}<strong>${escapeHtml(championNames.get(match.champion))}</strong></div></td><td><strong class="${match.victory ? "wins" : "losses"}">${match.victory ? "WIN" : "LOSS"}</strong></td><td>${escapeHtml(match.durationText || "—")}</td>${["kills", "deaths", "assists", "kdaRatio", "damageDealt", "dpm", "gold", "gpm"].map((key) =>
+      `<td>${(key === "kdaRatio" ? decimal : number)(matchStat(match, key))}</td>`).join("")}<td>${match.items?.length ? matchBuild(match) : "—"}</td><td><a class="match-link" href="${matchHref(match.gameId)}" target="_blank">Overview →</a></td></tr>`;
+  }).join("") || '<tr><td colspan="14" class="empty">該当する試合がありません。</td></tr>';
 }
 function renderChampions() {
   const rows = sortedChampionRows();
