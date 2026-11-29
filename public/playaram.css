@@ -175,10 +175,10 @@
 .playaram-table.matches-table { min-width: 850px; }
 .matches-table th:has([data-match-sort]) { padding: 0; }
 .matches-table th button { width: 100%; padding: 11px 12px; border: 0; color: inherit; background: transparent; font: inherit; text-align: inherit; cursor: pointer; }
-.matches-table th button::after { content: " ↕"; opacity: .35; }
+.matches-table th button::after { content: " ↕" / ""; opacity: .35; }
 .matches-table th[aria-sort] button, .matches-table th button:hover { color: var(--cyan); background: rgba(82,217,208,.055); }
-.matches-table th[aria-sort="ascending"] button::after { content: " ↑"; opacity: 1; }
-.matches-table th[aria-sort="descending"] button::after { content: " ↓"; opacity: 1; }
+.matches-table th[aria-sort="ascending"] button::after { content: " ↑" / ""; opacity: 1; }
+.matches-table th[aria-sort="descending"] button::after { content: " ↓" / ""; opacity: 1; }
 .matches-table th button:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 .matches-table .playaram-champion-cell { min-width: 105px; }
 .matches-table .build-icons { flex-wrap: nowrap; }
